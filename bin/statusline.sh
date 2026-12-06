@@ -130,16 +130,16 @@ format_tokens() {
     fi
 }
 
-# "in 3h 12m", "in 2d 4h", "in 45m", "now"
+# Time left until a time, in compact units: "3d1h", "2h30m", "45m", "0m" once passed
 format_relative() {
     local epoch=$1
     [ -z "$epoch" ] || [ "$epoch" = "null" ] || [ "$epoch" = "0" ] && return
     local diff=$(( epoch - $(date +%s) ))
-    if [ "$diff" -le 0 ]; then printf "now"; return; fi
+    [ "$diff" -lt 0 ] && diff=0
     local d=$(( diff / 86400 )) h=$(( diff % 86400 / 3600 )) m=$(( diff % 3600 / 60 ))
-    if [ "$d" -gt 0 ]; then printf "in %dd %dh" "$d" "$h"
-    elif [ "$h" -gt 0 ]; then printf "in %dh %dm" "$h" "$m"
-    else printf "in %dm" "$(( m > 0 ? m : 1 ))"
+    if [ "$d" -gt 0 ]; then printf "%dd%dh" "$d" "$h"
+    elif [ "$h" -gt 0 ]; then printf "%dh%02dm" "$h" "$m"
+    else printf "%dm" "$m"
     fi
 }
 
