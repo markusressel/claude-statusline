@@ -9,45 +9,138 @@ if [ -z "$input" ]; then
 fi
 
 # ── Colors ──────────────────────────────────────────────
-blue='\033[38;2;0;153;255m'
-orange='\033[38;2;255;176;85m'
-green='\033[38;2;0;175;80m'
-cyan='\033[38;2;86;182;194m'
-red='\033[38;2;255;85;85m'
-yellow='\033[38;2;230;200;0m'
-white='\033[38;2;220;220;220m'
-magenta='\033[38;2;180;140;255m'
-dim='\033[2m'
+# Theme: every color of the status line, by role. Pick one with STATUSLINE_THEME
+# (catppuccin-mocha, tokyo-night, nord); preview them all with statusline-themes.sh.
+theme="${STATUSLINE_THEME:-catppuccin-mocha}"
+fg() { local h=${1#\#}; printf '\033[38;2;%d;%d;%dm' $((16#${h:0:2})) $((16#${h:2:2})) $((16#${h:4:2})); }
+set_theme() {
+    #     model  folder peer   branch dirty  text   muted  ok     warn   serious crit  track  shared headroom marker  ctx   current weekly extra
+    local -a t
+    case "$1" in
+        tokyo-night)
+            t=(7aa2f7 7dcfff bb9af7 9ece6a f7768e c0caf5 565f89 9ece6a e0af68 ff9e64 f7768e 3b4261 737aa2 4a6136 c0caf5 73daca 2ac3de 9d7cd8 c0caf5) ;;
+        nord)
+            t=(88c0d0 81a1c1 b48ead a3be8c bf616a d8dee9 616e88 a3be8c ebcb8b d08770 bf616a 3b4252 677691 4e5d48 eceff4 8fbcbb 5e81ac b48ead d8dee9) ;;
+        *)  # catppuccin-mocha
+            t=(89b4fa 74c7ec cba6f7 a6e3a1 f38ba8 cdd6f4 7f849c a6e3a1 f9e2af fab387 f38ba8 45475a 7f849c 4b6648 cdd6f4 94e2d5 b4befe f5c2e7 f2cdcd) ;;
+    esac
+    c_model=$(fg ${t[0]});  c_folder=$(fg ${t[1]});  c_peer=$(fg ${t[2]})
+    c_branch=$(fg ${t[3]}); c_dirty=$(fg ${t[4]});   c_text=$(fg ${t[5]}); c_muted=$(fg ${t[6]})
+    c_ok=$(fg ${t[7]});     c_warn=$(fg ${t[8]});    c_serious=$(fg ${t[9]}); c_crit=$(fg ${t[10]})
+    c_track=$(fg ${t[11]}); c_shared=$(fg ${t[12]}); c_headroom=$(fg ${t[13]}); c_marker="\033[1m$(fg ${t[14]})"
+    ctx_hue="\033[1m$(fg ${t[15]})"; current_hue="\033[1m$(fg ${t[16]})"
+    weekly_hue="\033[1m$(fg ${t[17]})"; extra_hue="\033[1m$(fg ${t[18]})"
+}
+set_theme "$theme"
 reset='\033[0m'
 
-sep=" ${dim}│${reset} "
+sep=" ${c_muted}│${reset} "
 
 # ── Helpers ─────────────────────────────────────────────
 color_for_pct() {
     local pct=$1
-    if [ "$pct" -ge 90 ]; then printf "$red"
-    elif [ "$pct" -ge 70 ]; then printf "$yellow"
-    elif [ "$pct" -ge 50 ]; then printf "$orange"
-    else printf "$green"
+    if [ "$pct" -ge 90 ]; then printf "$c_crit"
+    elif [ "$pct" -ge 70 ]; then printf "$c_serious"
+    elif [ "$pct" -ge 50 ]; then printf "$c_warn"
+    else printf "$c_ok"
     fi
 }
 
+# How far over pace: yellow under 10 points, orange from 10, red from 25
+color_for_overage() {
+    local over=$1
+    if [ "$over" -ge 25 ]; then printf "$c_crit"
+    elif [ "$over" -ge 10 ]; then printf "$c_serious"
+    else printf "$c_warn"
+    fi
+}
+
+# Meter bar (after the dataviz meter and Stephen Few's bullet graph): flat braille cells,
+# 2 steps per cell (⡇ half, ⣿ full) on a dim ⣀ track. The whole fill wears one color, the
+# state of the value (color_for_pct). An optional third argument draws a bright │ marker at
+# that percentage, for the pace of a rate-limit window, and shifts the focus to the gap
+# between pace and value: the fill up to the marker turns dim gray (on pace), fill past it
+# takes the overage color (color_for_overage), and empty track before it turns dim green
+# (headroom under pace).
 build_bar() {
     local pct=$1
     local width=$2
+    local marker=$3
     [ "$pct" -lt 0 ] 2>/dev/null && pct=0
     [ "$pct" -gt 100 ] 2>/dev/null && pct=100
 
-    local filled=$(( pct * width / 100 ))
-    local empty=$(( width - filled ))
-    local bar_color
-    bar_color=$(color_for_pct "$pct")
+    local fill track=$c_track mark=$c_marker shared=$c_shared headroom=$c_headroom
+    fill=$(color_for_pct "$pct")
+    local steps=$(( (pct * width * 2 + 50) / 100 ))
+    local marker_cell=-1
+    if [ -n "$marker" ] && [ "$marker" -ge 0 ] 2>/dev/null; then
+        [ "$marker" -gt 100 ] && marker=100
+        marker_cell=$(( marker * width / 100 ))
+        [ "$pct" -gt "$marker" ] && fill=$(color_for_overage $(( pct - marker )))
+        [ "$marker_cell" -ge "$width" ] && marker_cell=$(( width - 1 ))
+    fi
+    local out="" i cell
+    for ((i=0; i<width; i++)); do
+        cell=$(( steps - 2 * i ))
+        if [ "$i" -eq "$marker_cell" ]; then
+            out+="${mark}│"
+        elif [ "$cell" -ge 1 ]; then
+            local color=$fill ch=⣿
+            [ "$cell" -eq 1 ] && ch=⡇
+            [ "$i" -lt "$marker_cell" ] && color=$shared
+            out+="${color}${ch}"
+        elif [ "$i" -lt "$marker_cell" ]; then
+            out+="${headroom}⣀"
+        else
+            out+="${track}⣀"
+        fi
+    done
+    printf '%b' "${out}${reset}"
+}
 
-    local filled_str="" empty_str=""
-    for ((i=0; i<filled; i++)); do filled_str+="●"; done
-    for ((i=0; i<empty; i++)); do empty_str+="○"; done
+# "30+" in the overage color when usage is over pace, nothing otherwise
+# $1 used percent, $2 pace percent
+pace_text() {
+    local used=$1 pace=$2
+    [ -z "$pace" ] && return
+    local diff=$(( used - pace ))
+    [ "$diff" -gt 0 ] && printf '%b' " $(color_for_overage "$diff")${diff}+${reset}"
+    return 0
+}
 
-    printf "${bar_color}${filled_str}${dim}${empty_str}${reset}"
+# How far into a rate-limit window we are, in percent: $1 reset epoch, $2 window length in seconds
+window_elapsed_pct() {
+    local epoch=$1 length=$2
+    [ -z "$epoch" ] || [ "$epoch" = "null" ] || [ "$epoch" = "0" ] && return
+    local left=$(( epoch - $(date +%s) ))
+    [ "$left" -lt 0 ] && left=0
+    [ "$left" -gt "$length" ] && left=$length
+    printf '%d' $(( (length - left) * 100 / length ))
+}
+
+# 87k, 400k, 1.0M
+format_tokens() {
+    local n=$1
+    if [ "$n" -ge 1000000 ]; then
+        printf "%d.%dM" "$(( n / 1000000 ))" "$(( n % 1000000 / 100000 ))"
+    elif [ "$n" -ge 1000 ]; then
+        printf "%dk" "$(( (n + 500) / 1000 ))"
+    else
+        printf "%d" "$n"
+    fi
+}
+
+# "in 3h 12m", "in 2d 4h", "in 45m", "now"
+format_relative() {
+    local epoch=$1
+    [ -z "$epoch" ] || [ "$epoch" = "null" ] || [ "$epoch" = "0" ] && return
+    local diff=$(( epoch - $(date +%s) ))
+    if [ "$diff" -le 0 ]; then printf "now"; return; fi
+    local d=$(( diff / 86400 )) h=$(( diff % 86400 / 3600 )) m=$(( diff % 3600 / 60 ))
+    if [ "$d" -gt 0 ]; then printf "in %dd %dh" "$d" "$h"
+    elif [ "$h" -gt 0 ]; then printf "in %dh %dm" "$h" "$m"
+    else printf "in %dm" "$(( m > 0 ? m : 1 ))"
+    fi
 }
 
 format_epoch_time() {
@@ -169,24 +262,43 @@ if [[ "$parent_cmd" == *"--dangerously-skip-permissions"* ]]; then
     skip_perms="⚡  "
 fi
 
-line1="${blue}${model_name}${reset}"
+# Peer name (what SendMessage addresses), from the session registry ~/.claude/sessions/<pid>.json.
+# It is usually "<dirname>-<suffix>": then the directory slot shows it whole, the suffix in magenta.
+peer_name=""
+peer_line=""
+session_id=$(echo "$input" | jq -r '.session_id // empty')
+if [ -n "$session_id" ]; then
+    set +f
+    session_files=("$HOME"/.claude/sessions/*.json)
+    set -f
+    peer_name=$(jq -r --arg id "$session_id" 'select(.sessionId == $id) | .name // empty' \
+        "${session_files[@]}" 2>/dev/null | head -1)
+fi
+dir_label="${c_folder}${dirname}${reset}"
+if [ -n "$peer_name" ]; then
+    if [[ "$peer_name" == "$dirname"-* ]]; then
+        dir_label="${c_folder}${dirname}${c_peer}${peer_name#"$dirname"}${reset}"
+    else
+        peer_line="${c_peer}@${peer_name}${reset}"
+    fi
+fi
+
+line1="${c_model}${model_name}${reset}"
 line1+="${sep}"
-line1+="✍️ ${pct_color}${pct_used}%${reset}"
-line1+="${sep}"
-line1+="${skip_perms}${cyan}${dirname}${reset}"
+line1+="${skip_perms}${dir_label}"
 if [ -n "$git_branch" ]; then
-    line1+=" ${green}(${git_branch}${red}${git_dirty}${green})${reset}"
+    line1+=" ${c_branch}(${git_branch}${c_dirty}${git_dirty}${c_branch})${reset}"
 fi
 if [ -n "$session_duration" ]; then
     line1+="${sep}"
-    line1+="${dim}⏱ ${reset}${white}${session_duration}${reset}"
+    line1+="${c_muted}⏱ ${reset}${c_text}${session_duration}${reset}"
 fi
 line1+="${sep}"
 case "$effort" in
-    max|xhigh|high) line1+="${magenta}● ${effort}${reset}" ;;
-    medium) line1+="${dim}◑ ${effort}${reset}" ;;
-    low)    line1+="${dim}◔ ${effort}${reset}" ;;
-    *)      line1+="${dim}◑ ${effort}${reset}" ;;
+    max|xhigh|high) line1+="${c_peer}● ${effort}${reset}" ;;
+    medium) line1+="${c_muted}◑ ${effort}${reset}" ;;
+    low)    line1+="${c_muted}◔ ${effort}${reset}" ;;
+    *)      line1+="${c_muted}◑ ${effort}${reset}" ;;
 esac
 
 # ── Rate limits from stdin (primary) ───────────────────
@@ -292,27 +404,54 @@ fi
 
 # ── Rate limit lines ────────────────────────────────────
 rate_lines=""
-bar_width=10
+# Wider bars, fitted to the terminal width Claude Code passes in COLUMNS
+bar_width=30
+if [ -n "$COLUMNS" ] && [ "$COLUMNS" -gt 0 ] 2>/dev/null; then
+    fit=$(( COLUMNS - 50 ))
+    [ "$fit" -lt "$bar_width" ] && bar_width=$fit
+    [ "$bar_width" -lt 10 ] && bar_width=10
+fi
+
+# ── Context line: the bar spans up to the auto-compact point (the whole window without one) ──
+# The point is modelSettings.<model id>.autoCompactWindow in settings.json, read on every run;
+# without one it is the end of the window.
+model_id=$(echo "$input" | jq -r '.model.id // empty')
+model_id=${model_id%%\[*}
+compact_at=""
+if [ -n "$model_id" ] && [ -f "$settings_path" ]; then
+    compact_at=$(jq -r --arg m "$model_id" '.modelSettings[$m].autoCompactWindow // empty' "$settings_path" 2>/dev/null)
+fi
+if ! [ "$compact_at" -gt 0 ] 2>/dev/null || [ "$compact_at" -gt "$size" ]; then
+    compact_at=$size
+fi
+ctx_pct=$(( current * 100 / compact_at ))
+ctx_color=$(color_for_pct "$ctx_pct")
+ctx_bar=$(build_bar "$ctx_pct" "$bar_width")
+rate_lines+="${ctx_hue}context${reset} ${ctx_bar} ${ctx_color}$(printf "%3d" "$ctx_pct")%${reset} ${c_muted}✍${reset} ${c_text}$(format_tokens "$current")${c_muted}/${reset}${c_text}$(format_tokens "$compact_at")${reset}"
+[ "$compact_at" -lt "$size" ] && rate_lines+=" ${c_muted}of $(format_tokens "$size")${reset}"
 
 if [ -n "$five_hour_pct" ]; then
     five_hour_reset=$(format_epoch_time "$five_hour_reset_epoch" "time")
-    five_hour_bar=$(build_bar "$five_hour_pct" "$bar_width")
+    five_hour_pace=$(window_elapsed_pct "$five_hour_reset_epoch" 18000)
+    five_hour_bar=$(build_bar "$five_hour_pct" "$bar_width" "$five_hour_pace")
     five_hour_pct_color=$(color_for_pct "$five_hour_pct")
     five_hour_pct_fmt=$(printf "%3d" "$five_hour_pct")
 
-    rate_lines+="${white}current${reset} ${five_hour_bar} ${five_hour_pct_color}${five_hour_pct_fmt}%${reset}"
-    [ -n "$five_hour_reset" ] && rate_lines+=" ${dim}⟳${reset} ${white}${five_hour_reset}${reset}"
+    [ -n "$rate_lines" ] && rate_lines+="\n"
+    rate_lines+="${current_hue}current${reset} ${five_hour_bar} ${current_hue}${five_hour_pct_fmt}%${reset}$(pace_text "$five_hour_pct" "$five_hour_pace")"
+    [ -n "$five_hour_reset" ] && rate_lines+=" ${c_muted}⟳${reset} ${c_text}${five_hour_reset}${reset} ${c_muted}($(format_relative "$five_hour_reset_epoch"))${reset}"
 fi
 
 if [ -n "$seven_day_pct" ]; then
     seven_day_reset=$(format_epoch_time "$seven_day_reset_epoch" "datetime")
-    seven_day_bar=$(build_bar "$seven_day_pct" "$bar_width")
+    seven_day_pace=$(window_elapsed_pct "$seven_day_reset_epoch" 604800)
+    seven_day_bar=$(build_bar "$seven_day_pct" "$bar_width" "$seven_day_pace")
     seven_day_pct_color=$(color_for_pct "$seven_day_pct")
     seven_day_pct_fmt=$(printf "%3d" "$seven_day_pct")
 
     [ -n "$rate_lines" ] && rate_lines+="\n"
-    rate_lines+="${white}weekly${reset}  ${seven_day_bar} ${seven_day_pct_color}${seven_day_pct_fmt}%${reset}"
-    [ -n "$seven_day_reset" ] && rate_lines+=" ${dim}⟳${reset} ${white}${seven_day_reset}${reset}"
+    rate_lines+="${weekly_hue}weekly${reset}  ${seven_day_bar} ${weekly_hue}${seven_day_pct_fmt}%${reset}$(pace_text "$seven_day_pct" "$seven_day_pace")"
+    [ -n "$seven_day_reset" ] && rate_lines+=" ${c_muted}⟳${reset} ${c_text}${seven_day_reset}${reset} ${c_muted}($(format_relative "$seven_day_reset_epoch"))${reset}"
 fi
 
 if [ "$extra_enabled" = "true" ] && [ -n "$usage_data" ]; then
@@ -328,11 +467,12 @@ if [ "$extra_enabled" = "true" ] && [ -n "$usage_data" ]; then
     fi
 
     [ -n "$rate_lines" ] && rate_lines+="\n"
-    rate_lines+="${white}extra${reset}   ${extra_bar} ${extra_pct_color}\$${extra_used}${dim}/${reset}${white}\$${extra_limit}${reset} ${dim}⟳${reset} ${white}${extra_reset}${reset}"
+    rate_lines+="${extra_hue}extra${reset}   ${extra_bar} ${extra_pct_color}\$${extra_used}${c_muted}/${reset}${c_text}\$${extra_limit}${reset} ${c_muted}⟳${reset} ${c_text}${extra_reset}${reset}"
 fi
 
 # ── Output ──────────────────────────────────────────────
 printf "%b" "$line1"
+[ -n "$peer_line" ] && printf "\n%b" "$peer_line"
 [ -n "$rate_lines" ] && printf "\n\n%b" "$rate_lines"
 
 exit 0
