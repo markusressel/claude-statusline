@@ -13,7 +13,7 @@ A fork of [nilbuild/claude-statusline](https://github.com/nilbuild/claude-status
 - **Context bar.** A `context` row shows the tokens in the context window against the auto-compact point. The script reads that point on every run from `modelSettings.<model id>.autoCompactWindow` in `~/.claude/settings.json`. Without one, the bar spans the whole window.
 - **Peer name.** The directory shows the session's peer name, the name other sessions use to message it with SendMessage (`my-project-3f`). The script reads it from `~/.claude/sessions/<pid>.json`. When the name doesn't start with the directory name, it gets its own line.
 - **Time left.** Each reset time is followed by the time left until it, in compact units, e.g. `(2h30m)` or `(3d1h)`.
-- **Themes.** Every color comes from a theme: `catppuccin-mocha` (default), `tokyo-night` or `nord`. Pick one with `STATUSLINE_THEME`. To compare them, run `bash bin/statusline-themes.sh`. Each theme is one line of 19 hex colors in `set_theme`, one per role.
+- **Themes.** Every color comes from a theme: `catppuccin-mocha` (default), `tokyo-night`, `nord`, `gruvbox-dark` or `dracula`. Pick one with `STATUSLINE_THEME`. To compare them, run `bash bin/statusline-themes.sh`. Each theme is one line of 19 hex colors in `set_theme`, one per role.
 
 ## Install
 

@@ -12,7 +12,7 @@ input=$(cat <<JSON
                 "seven_day":{"used_percentage":66,"resets_at":$((now+266000))}}}
 JSON
 )
-for theme in catppuccin-mocha tokyo-night nord; do
+for theme in catppuccin-mocha tokyo-night nord gruvbox-dark dracula; do
     printf '\n\033[1m── %s\033[0m\n' "$theme"
     echo "$input" | STATUSLINE_THEME=$theme COLUMNS=${COLUMNS:-120} bash "$HOME/.claude/statusline.sh"
     echo

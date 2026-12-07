@@ -10,7 +10,7 @@ fi
 
 # ── Colors ──────────────────────────────────────────────
 # Theme: every color of the status line, by role. Pick one with STATUSLINE_THEME
-# (catppuccin-mocha, tokyo-night, nord); preview them all with statusline-themes.sh.
+# (catppuccin-mocha, tokyo-night, nord, gruvbox-dark, dracula); preview them all with statusline-themes.sh.
 theme="${STATUSLINE_THEME:-catppuccin-mocha}"
 fg() { local h=${1#\#}; printf '\033[38;2;%d;%d;%dm' $((16#${h:0:2})) $((16#${h:2:2})) $((16#${h:4:2})); }
 set_theme() {
@@ -21,6 +21,10 @@ set_theme() {
             t=(7aa2f7 7dcfff bb9af7 9ece6a f7768e c0caf5 565f89 9ece6a e0af68 ff9e64 f7768e 3b4261 737aa2 4a6136 c0caf5 73daca 2ac3de 9d7cd8 c0caf5) ;;
         nord)
             t=(88c0d0 81a1c1 b48ead a3be8c bf616a d8dee9 616e88 a3be8c ebcb8b d08770 bf616a 3b4252 677691 4e5d48 eceff4 8fbcbb 5e81ac b48ead d8dee9) ;;
+        gruvbox-dark)
+            t=(83a598 8ec07c d3869b b8bb26 fb4934 ebdbb2 928374 b8bb26 fabd2f fe8019 fb4934 504945 7c6f64 57591a fbf1c7 689d6a 458588 b16286 a89984) ;;
+        dracula)
+            t=(bd93f9 8be9fd ff79c6 50fa7b ff5555 f8f8f2 6272a4 50fa7b f1fa8c ffb86c ff5555 44475a 6272a4 2f6b40 f8f8f2 8be9fd bd93f9 ff79c6 f1fa8c) ;;
         *)  # catppuccin-mocha
             t=(89b4fa 74c7ec cba6f7 a6e3a1 f38ba8 cdd6f4 7f849c a6e3a1 f9e2af fab387 f38ba8 45475a 7f849c 4b6648 cdd6f4 94e2d5 b4befe f5c2e7 f2cdcd) ;;
     esac
