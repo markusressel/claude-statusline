@@ -477,6 +477,6 @@ fi
 # ── Output ──────────────────────────────────────────────
 printf "%b" "$line1"
 [ -n "$peer_line" ] && printf "\n%b" "$peer_line"
-[ -n "$rate_lines" ] && printf "\n\n%b" "$rate_lines"
+[ -n "$rate_lines" ] && printf "\n%b" "$rate_lines"
 
 exit 0
