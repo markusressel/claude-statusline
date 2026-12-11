@@ -28,34 +28,38 @@ set_theme() {
         *)  # catppuccin-mocha
             t=(89b4fa 74c7ec cba6f7 a6e3a1 f38ba8 cdd6f4 7f849c a6e3a1 f9e2af fab387 f38ba8 45475a 7f849c 4b6648 cdd6f4 94e2d5 b4befe f5c2e7 f2cdcd) ;;
     esac
-    c_model=$(fg ${t[0]});  c_folder=$(fg ${t[1]});  c_peer=$(fg ${t[2]})
-    c_branch=$(fg ${t[3]}); c_dirty=$(fg ${t[4]});   c_text=$(fg ${t[5]}); c_muted=$(fg ${t[6]})
-    c_ok=$(fg ${t[7]});     c_warn=$(fg ${t[8]});    c_serious=$(fg ${t[9]}); c_crit=$(fg ${t[10]})
-    c_track=$(fg ${t[11]}); c_shared=$(fg ${t[12]}); c_headroom=$(fg ${t[13]}); c_marker="\033[1m$(fg ${t[14]})"
-    ctx_hue="\033[1m$(fg ${t[15]})"; current_hue="\033[1m$(fg ${t[16]})"
-    weekly_hue="\033[1m$(fg ${t[17]})"; extra_hue="\033[1m$(fg ${t[18]})"
+    c_model=$(fg "${t[0]}");  c_folder=$(fg "${t[1]}");  c_peer=$(fg "${t[2]}")
+    c_branch=$(fg "${t[3]}"); c_dirty=$(fg "${t[4]}");   c_text=$(fg "${t[5]}"); c_muted=$(fg "${t[6]}")
+    c_ok=$(fg "${t[7]}");     c_warn=$(fg "${t[8]}");    c_serious=$(fg "${t[9]}"); c_crit=$(fg "${t[10]}")
+    c_track=$(fg "${t[11]}"); c_shared=$(fg "${t[12]}"); c_headroom=$(fg "${t[13]}"); c_marker="\033[1m$(fg "${t[14]}")"
+    ctx_hue="\033[1m$(fg "${t[15]}")"; current_hue="\033[1m$(fg "${t[16]}")"
+    weekly_hue="\033[1m$(fg "${t[17]}")"; extra_hue="\033[1m$(fg "${t[18]}")"
 }
 set_theme "$theme"
 reset='\033[0m'
+
+# The time of this run, and where the usage caches live. The tests pin both.
+now_ts=${STATUSLINE_NOW:-$(date +%s)}
+cache_dir=${STATUSLINE_CACHE_DIR:-/tmp/claude}
 
 sep=" ${c_muted}│${reset} "
 
 # ── Helpers ─────────────────────────────────────────────
 color_for_pct() {
     local pct=$1
-    if [ "$pct" -ge 90 ]; then printf "$c_crit"
-    elif [ "$pct" -ge 70 ]; then printf "$c_serious"
-    elif [ "$pct" -ge 50 ]; then printf "$c_warn"
-    else printf "$c_ok"
+    if [ "$pct" -ge 90 ]; then printf '%s' "$c_crit"
+    elif [ "$pct" -ge 70 ]; then printf '%s' "$c_serious"
+    elif [ "$pct" -ge 50 ]; then printf '%s' "$c_warn"
+    else printf '%s' "$c_ok"
     fi
 }
 
 # How far over pace: yellow under 10 points, orange from 10, red from 25
 color_for_overage() {
     local over=$1
-    if [ "$over" -ge 25 ]; then printf "$c_crit"
-    elif [ "$over" -ge 10 ]; then printf "$c_serious"
-    else printf "$c_warn"
+    if [ "$over" -ge 25 ]; then printf '%s' "$c_crit"
+    elif [ "$over" -ge 10 ]; then printf '%s' "$c_serious"
+    else printf '%s' "$c_warn"
     fi
 }
 
@@ -116,7 +120,7 @@ pace_text() {
 window_elapsed_pct() {
     local epoch=$1 length=$2
     [ -z "$epoch" ] || [ "$epoch" = "null" ] || [ "$epoch" = "0" ] && return
-    local left=$(( epoch - $(date +%s) ))
+    local left=$(( epoch - now_ts ))
     [ "$left" -lt 0 ] && left=0
     [ "$left" -gt "$length" ] && left=$length
     printf '%d' $(( (length - left) * 100 / length ))
@@ -138,7 +142,7 @@ format_tokens() {
 format_relative() {
     local epoch=$1
     [ -z "$epoch" ] || [ "$epoch" = "null" ] || [ "$epoch" = "0" ] && return
-    local diff=$(( epoch - $(date +%s) ))
+    local diff=$(( epoch - now_ts ))
     [ "$diff" -lt 0 ] && diff=0
     local d=$(( diff / 86400 )) h=$(( diff % 86400 / 3600 )) m=$(( diff % 3600 / 60 ))
     if [ "$d" -gt 0 ]; then printf "%dd%dh" "$d" "$h"
@@ -220,13 +224,7 @@ cache_create=$(echo "$input" | jq -r '.context_window.current_usage.cache_creati
 cache_read=$(echo "$input" | jq -r '.context_window.current_usage.cache_read_input_tokens // 0')
 current=$(( input_tokens + cache_create + cache_read ))
 
-if [ "$size" -gt 0 ]; then
-    pct_used=$(( current * 100 / size ))
-else
-    pct_used=0
-fi
-
-effort=$(echo "$input" | jq -r '.effort.level // .effort // .model.effort // empty' 2>/dev/null)
+effort=$(echo "$input" | jq -r '(.effort | if type == "object" then .level else . end) // .model.effort // empty' 2>/dev/null)
 settings_path="$HOME/.claude/settings.json"
 if $is_agy; then
     # agy names the model with its effort, "Gemini 4 Hydrogen (High)"; the effort has its own slot
@@ -237,9 +235,9 @@ fi
 if [ -z "$effort" ] && [ -f "$settings_path" ]; then
     effort=$(jq -r '.effortLevel // "default"' "$settings_path" 2>/dev/null)
 fi
+[ -z "$effort" ] && effort="default"
 
 # ── LINE 1: Model │ Context % │ Directory (branch) │ Session │ Effort ──
-pct_color=$(color_for_pct "$pct_used")
 cwd=$(echo "$input" | jq -r '.cwd // ""')
 [ -z "$cwd" ] || [ "$cwd" = "null" ] && cwd=$(pwd)
 dirname=$(basename "$cwd")
@@ -269,7 +267,7 @@ elif $is_agy; then
 fi
 if [ -n "$start_epoch" ]; then
     if [ -n "$start_epoch" ]; then
-        now_epoch=$(date +%s)
+        now_epoch=$now_ts
         elapsed=$(( now_epoch - start_epoch ))
         if [ "$elapsed" -ge 3600 ]; then
             session_duration="$(( elapsed / 3600 ))h$(( (elapsed % 3600) / 60 ))m"
@@ -350,8 +348,8 @@ fi
 # agy sends "quota" only once it has fetched it, and not on every run, so the last seen
 # buckets are cached. Each bucket has the fraction left and the reset time.
 if $is_agy; then
-    mkdir -p /tmp/claude
-    agy_quota_file="/tmp/claude/statusline-agy-quota-$(id -u).json"
+    mkdir -p "$cache_dir"
+    agy_quota_file="$cache_dir/statusline-agy-quota-$(id -u).json"
     agy_quota=$(echo "$input" | jq -c '.quota // empty | select(length > 0)')
     if [ -n "$agy_quota" ]; then
         echo "$agy_quota" > "$agy_quota_file"
@@ -368,20 +366,23 @@ if $is_agy; then
         done
         [ -n "$five_hour_reset_iso" ] && five_hour_reset_epoch=$(iso_to_epoch "$five_hour_reset_iso")
         [ -n "$seven_day_reset_iso" ] && seven_day_reset_epoch=$(iso_to_epoch "$seven_day_reset_iso")
-        # A cached bucket whose window has reset since is empty again
-        now_epoch=$(date +%s)
-        [ -n "$five_hour_reset_epoch" ] && [ "$five_hour_reset_epoch" -le "$now_epoch" ] && five_hour_pct=0
-        [ -n "$seven_day_reset_epoch" ] && [ "$seven_day_reset_epoch" -le "$now_epoch" ] && seven_day_pct=0
+        # A cached bucket whose window has reset since is empty again, and its next reset is unknown
+        if [ -n "$five_hour_reset_epoch" ] && [ "$five_hour_reset_epoch" -le "$now_ts" ]; then
+            five_hour_pct=0; five_hour_reset_epoch=""
+        fi
+        if [ -n "$seven_day_reset_epoch" ] && [ "$seven_day_reset_epoch" -le "$now_ts" ]; then
+            seven_day_pct=0; seven_day_reset_epoch=""
+        fi
     fi
 fi
 
 # ── Fallback: API call (cached) ────────────────────────
 account_id=$(jq -r '.oauthAccount.accountUuid // "default"' "$HOME/.claude.json" 2>/dev/null)
 [ -z "$account_id" ] && account_id="default"
-cache_file="/tmp/claude/statusline-usage-cache-${account_id}.json"
-attempt_file="/tmp/claude/statusline-usage-attempt-${account_id}"
+cache_file="$cache_dir/statusline-usage-cache-${account_id}.json"
+attempt_file="$cache_dir/statusline-usage-attempt-${account_id}"
 cache_max_age=60
-mkdir -p /tmp/claude
+mkdir -p "$cache_dir"
 
 usage_data=""
 extra_enabled="false"
@@ -489,7 +490,6 @@ if [ -n "$five_hour_pct" ]; then
     five_hour_reset=$(format_epoch_time "$five_hour_reset_epoch" "time")
     five_hour_pace=$(window_elapsed_pct "$five_hour_reset_epoch" 18000)
     five_hour_bar=$(build_bar "$five_hour_pct" "$bar_width" "$five_hour_pace")
-    five_hour_pct_color=$(color_for_pct "$five_hour_pct")
     five_hour_pct_fmt=$(printf "%3d" "$five_hour_pct")
 
     [ -n "$rate_lines" ] && rate_lines+="\n"
@@ -501,7 +501,6 @@ if [ -n "$seven_day_pct" ]; then
     seven_day_reset=$(format_epoch_time "$seven_day_reset_epoch" "datetime")
     seven_day_pace=$(window_elapsed_pct "$seven_day_reset_epoch" 604800)
     seven_day_bar=$(build_bar "$seven_day_pct" "$bar_width" "$seven_day_pace")
-    seven_day_pct_color=$(color_for_pct "$seven_day_pct")
     seven_day_pct_fmt=$(printf "%3d" "$seven_day_pct")
 
     [ -n "$rate_lines" ] && rate_lines+="\n"

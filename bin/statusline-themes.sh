@@ -1,7 +1,8 @@
 #!/bin/bash
 # Renders the status line in every theme with sample data: one row under pace, one over.
 now=$(date +%s)
-# a live session, so the peer name shows
+# a live session, so the peer name shows (ls -t: newest first; the names are uuids)
+# shellcheck disable=SC2012
 session=$(ls -t "$HOME"/.claude/sessions/*.json 2>/dev/null | head -1)
 sid=$(jq -r '.sessionId // "none"' "$session" 2>/dev/null)
 scwd=$(jq -r '.cwd // empty' "$session" 2>/dev/null); scwd=${scwd:-$HOME}
