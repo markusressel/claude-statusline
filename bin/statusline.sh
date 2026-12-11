@@ -361,9 +361,10 @@ if $is_agy; then
             def used: if .remaining_fraction == null then "-" else ((1 - .remaining_fraction) * 100 | round | tostring) end;
             [(.["gemini-5h"] | if . then used else "-" end), (.["gemini-5h"].reset_time // "-"),
              (.["gemini-weekly"] | if . then used else "-" end), (.["gemini-weekly"].reset_time // "-")] | @tsv')
-        for v in five_hour_pct five_hour_reset_iso seven_day_pct seven_day_reset_iso; do
-            [ "${!v}" = "-" ] && printf -v "$v" ''
-        done
+        [ "$five_hour_pct" = "-" ] && five_hour_pct=""
+        [ "$five_hour_reset_iso" = "-" ] && five_hour_reset_iso=""
+        [ "$seven_day_pct" = "-" ] && seven_day_pct=""
+        [ "$seven_day_reset_iso" = "-" ] && seven_day_reset_iso=""
         [ -n "$five_hour_reset_iso" ] && five_hour_reset_epoch=$(iso_to_epoch "$five_hour_reset_iso")
         [ -n "$seven_day_reset_iso" ] && seven_day_reset_epoch=$(iso_to_epoch "$seven_day_reset_iso")
         # A cached bucket whose window has reset since is empty again, and its next reset is unknown
