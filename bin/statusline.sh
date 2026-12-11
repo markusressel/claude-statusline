@@ -205,6 +205,11 @@ iso_to_epoch() {
 }
 
 # ── Extract JSON data ───────────────────────────────────
+# The same script serves Claude Code and agy (Antigravity CLI); agy marks its input with
+# "product": "antigravity" and differs in where it keeps effort, session start and quota.
+is_agy=false
+[ "$(echo "$input" | jq -r '.product // empty')" = "antigravity" ] && is_agy=true
+
 model_name=$(echo "$input" | jq -r '.model.display_name // "Claude"')
 
 size=$(echo "$input" | jq -r '.context_window.context_window_size // 200000')
@@ -221,9 +226,14 @@ else
     pct_used=0
 fi
 
-effort=$(echo "$input" | jq -r '.effort.level // .effort // empty' 2>/dev/null)
-[ -z "$effort" ] && effort="$CLAUDE_EFFORT"
+effort=$(echo "$input" | jq -r '.effort.level // .effort // .model.effort // empty' 2>/dev/null)
 settings_path="$HOME/.claude/settings.json"
+if $is_agy; then
+    # agy names the model with its effort, "Gemini 4 Hydrogen (High)"; the effort has its own slot
+    [ -n "$effort" ] && model_name=$(echo "$model_name" | sed -E "s/ \\(${effort}\\)$//I")
+    [ -z "$effort" ] && effort="default"
+fi
+[ -z "$effort" ] && effort="$CLAUDE_EFFORT"
 if [ -z "$effort" ] && [ -f "$settings_path" ]; then
     effort=$(jq -r '.effortLevel // "default"' "$settings_path" 2>/dev/null)
 fi
@@ -244,9 +254,20 @@ if git -C "$cwd" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 fi
 
 session_duration=""
+start_epoch=""
 session_start=$(echo "$input" | jq -r '.session.start_time // empty')
 if [ -n "$session_start" ] && [ "$session_start" != "null" ]; then
     start_epoch=$(iso_to_epoch "$session_start")
+elif $is_agy; then
+    # agy sends no start time: use the birth time of the conversation's database
+    conversation_id=$(echo "$input" | jq -r '.conversation_id // empty')
+    conversation_db="$HOME/.gemini/antigravity-cli/conversations/${conversation_id}.db"
+    if [ -n "$conversation_id" ] && [ -f "$conversation_db" ]; then
+        start_epoch=$(stat -c %W "$conversation_db" 2>/dev/null || stat -f %B "$conversation_db" 2>/dev/null)
+        [ "$start_epoch" -gt 0 ] 2>/dev/null || start_epoch=""
+    fi
+fi
+if [ -n "$start_epoch" ]; then
     if [ -n "$start_epoch" ]; then
         now_epoch=$(date +%s)
         elapsed=$(( now_epoch - start_epoch ))
@@ -271,7 +292,7 @@ fi
 peer_name=""
 peer_line=""
 session_id=$(echo "$input" | jq -r '.session_id // empty')
-if [ -n "$session_id" ]; then
+if [ -n "$session_id" ] && ! $is_agy; then
     set +f
     session_files=("$HOME"/.claude/sessions/*.json)
     set -f
@@ -325,6 +346,35 @@ if [ -n "$stdin_seven_pct" ]; then
     seven_day_reset_epoch=$(echo "$input" | jq -r '.rate_limits.seven_day.resets_at // empty')
 fi
 
+# ── agy: quota buckets from stdin, kept between runs ───
+# agy sends "quota" only once it has fetched it, and not on every run, so the last seen
+# buckets are cached. Each bucket has the fraction left and the reset time.
+if $is_agy; then
+    mkdir -p /tmp/claude
+    agy_quota_file="/tmp/claude/statusline-agy-quota-$(id -u).json"
+    agy_quota=$(echo "$input" | jq -c '.quota // empty | select(length > 0)')
+    if [ -n "$agy_quota" ]; then
+        echo "$agy_quota" > "$agy_quota_file"
+    elif [ -f "$agy_quota_file" ]; then
+        agy_quota=$(cat "$agy_quota_file" 2>/dev/null)
+    fi
+    if [ -n "$agy_quota" ]; then
+        read -r five_hour_pct five_hour_reset_iso seven_day_pct seven_day_reset_iso < <(echo "$agy_quota" | jq -r '
+            def used: if .remaining_fraction == null then "-" else ((1 - .remaining_fraction) * 100 | round | tostring) end;
+            [(.["gemini-5h"] | if . then used else "-" end), (.["gemini-5h"].reset_time // "-"),
+             (.["gemini-weekly"] | if . then used else "-" end), (.["gemini-weekly"].reset_time // "-")] | @tsv')
+        for v in five_hour_pct five_hour_reset_iso seven_day_pct seven_day_reset_iso; do
+            [ "${!v}" = "-" ] && printf -v "$v" ''
+        done
+        [ -n "$five_hour_reset_iso" ] && five_hour_reset_epoch=$(iso_to_epoch "$five_hour_reset_iso")
+        [ -n "$seven_day_reset_iso" ] && seven_day_reset_epoch=$(iso_to_epoch "$seven_day_reset_iso")
+        # A cached bucket whose window has reset since is empty again
+        now_epoch=$(date +%s)
+        [ -n "$five_hour_reset_epoch" ] && [ "$five_hour_reset_epoch" -le "$now_epoch" ] && five_hour_pct=0
+        [ -n "$seven_day_reset_epoch" ] && [ "$seven_day_reset_epoch" -le "$now_epoch" ] && seven_day_pct=0
+    fi
+fi
+
 # ── Fallback: API call (cached) ────────────────────────
 account_id=$(jq -r '.oauthAccount.accountUuid // "default"' "$HOME/.claude.json" 2>/dev/null)
 [ -z "$account_id" ] && account_id="default"
@@ -336,7 +386,7 @@ mkdir -p /tmp/claude
 usage_data=""
 extra_enabled="false"
 
-if true; then
+if ! $is_agy; then
     needs_refresh=true
 
     if [ -f "$attempt_file" ]; then
@@ -410,6 +460,7 @@ fi
 rate_lines=""
 # Wider bars, fitted to the terminal width Claude Code passes in COLUMNS
 bar_width=30
+[ -z "$COLUMNS" ] && COLUMNS=$(echo "$input" | jq -r '.terminal_width // empty')
 if [ -n "$COLUMNS" ] && [ "$COLUMNS" -gt 0 ] 2>/dev/null; then
     fit=$(( COLUMNS - 50 ))
     [ "$fit" -lt "$bar_width" ] && bar_width=$fit
@@ -422,7 +473,7 @@ fi
 model_id=$(echo "$input" | jq -r '.model.id // empty')
 model_id=${model_id%%\[*}
 compact_at=""
-if [ -n "$model_id" ] && [ -f "$settings_path" ]; then
+if [ -n "$model_id" ] && [ -f "$settings_path" ] && ! $is_agy; then
     compact_at=$(jq -r --arg m "$model_id" '.modelSettings[$m].autoCompactWindow // empty' "$settings_path" 2>/dev/null)
 fi
 if ! [ "$compact_at" -gt 0 ] 2>/dev/null || [ "$compact_at" -gt "$size" ]; then
