@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: shellcheck bin/*.sh tests/*.sh
+      - name: Syntax
+        run: |
+          for f in bin/*.sh tests/*.sh; do bash -n "$f"; done
+          node --check bin/install.js
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            bash: bash
+          # macOS ships bash 3.2 as /bin/bash, which is what most Mac users run the script with
+          - os: macos-latest
+            bash: /bin/bash
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          jq --version
+          node --version
+          "${{ matrix.bash }}" --version | head -1
+      - name: Render snapshots
+        env:
+          STATUSLINE_BASH: ${{ matrix.bash }}
+        run: bash tests/render.sh
+      - name: Installer
+        run: bash tests/install.sh

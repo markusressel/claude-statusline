@@ -1,6 +1,7 @@
 # claude-statusline
 
 [![Claude Code](https://img.shields.io/badge/Claude_Code-supported-D97757?logo=claude&logoColor=white)](https://claude.com/claude-code)
+[![CI](https://github.com/markusressel/claude-statusline/actions/workflows/ci.yml/badge.svg)](https://github.com/markusressel/claude-statusline/actions/workflows/ci.yml)
 [![agy](https://img.shields.io/badge/agy-supported-8E75B2?logo=googlegemini&logoColor=white)](https://antigravity.google/)
 
 Configure the status line of Claude Code and agy (Antigravity CLI) to show limits, directory and git info
@@ -84,6 +85,15 @@ node claude-statusline/bin/install.js --uninstall
 Like the installer, it handles Claude Code and agy, or only the one you name with `--claude` or `--agy`.
 
 For each app, it puts back the old script from `statusline.sh.bak`, or removes the script if there is no backup. It then puts back the `statusLine` block from `statusline.previous.json`, or removes the block if there is none.
+
+## Development
+
+```bash
+bash tests/render.sh      # snapshot tests of the status line
+bash tests/install.sh     # installer tests in temporary HOMEs
+```
+
+`tests/render.sh` renders each payload in `tests/render/*.json` with a fixed clock and compares the output with the `.out` file next to it. After an intended change to the output, run `bash tests/render.sh --update` and check the diff of the `.out` files. CI runs both scripts and shellcheck on Linux and macOS (with its bash 3.2) for every pull request.
 
 ## License
 
