@@ -1,0 +1,4 @@
+{"cwd":"@CWD@","model":{"display_name":"Gemini 4 Hydrogen (Low)","effort":"low"},
+ "context_window":{"context_window_size":1048576,"current_usage":{"input_tokens":700000}},
+ "quota":{"gemini-5h":{"remaining_fraction":0.35,"reset_time":"2026-12-11T17:10:00Z"},"gemini-weekly":{"remaining_fraction":0.5,"reset_time":"2026-12-16T05:46:40Z"}},
+ "product":"antigravity","terminal_width":120}

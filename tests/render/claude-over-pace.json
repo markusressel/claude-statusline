@@ -1,0 +1,3 @@
+{"session_id":"s2","cwd":"@CWD@","model":{"id":"claude-sonnet-5-5","display_name":"Sonnet 5.5"},"effort":"low",
+ "context_window":{"context_window_size":200000,"current_usage":{"input_tokens":150000}},
+ "rate_limits":{"five_hour":{"used_percentage":80.4,"resets_at":1797009000},"seven_day":{"used_percentage":20,"resets_at":1797500000}}}

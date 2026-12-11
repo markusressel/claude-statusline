@@ -1,0 +1,4 @@
+{"cwd":"@CWD@","session_id":"","conversation_id":"","model":{"id":"Gemini 4 Hydrogen (High)","display_name":"Gemini 4 Hydrogen (High)","effort":"high"},
+ "context_window":{"total_input_tokens":19766,"context_window_size":1048576,"used_percentage":1.88,"current_usage":{"input_tokens":2334,"output_tokens":26,"cache_creation_input_tokens":0,"cache_read_input_tokens":11577}},
+ "quota":{"gemini-weekly":{"remaining_fraction":0.934584,"reset_time":"2026-12-13T15:21:36Z","reset_in_seconds":175296}},
+ "product":"antigravity","agent_state":"idle","cycle_mode":"accept-edits","terminal_width":120}
