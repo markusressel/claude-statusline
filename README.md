@@ -43,6 +43,8 @@ The relative times and pace markers only change when the status line runs again.
 }
 ```
 
+The usage numbers that Claude Code passes to the script are those of the session's last response, so in an idle session they get old. The script therefore asks the usage API at most once a minute, for all sessions together, and shows that answer in every session. If the API hasn't answered for three minutes, it shows the numbers from Claude Code.
+
 To pick a theme other than the default, set `STATUSLINE_THEME`, or change the `theme=` line near the top of the installed script (`~/.claude/statusline.sh`, or `~/.gemini/statusline.sh` for agy). The installer overwrites that line when you run it again.
 
 ## agy (Antigravity CLI)

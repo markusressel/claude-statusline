@@ -8,6 +8,8 @@
 #   <name>.settings.json  copied to $HOME/.claude/settings.json
 #   <name>.session.json   copied to $HOME/.claude/sessions/ (the session registry)
 #   <name>.cache.json     the agy quota cache from an earlier run
+#   <name>.usage.json     the usage API cache, just written
+#   <name>.usage-old.json the same, from a long time ago
 #   <name>.env            KEY=VALUE lines added to the environment
 # STATUSLINE_BASH picks the bash that runs the script (default: bash on the PATH).
 set -u
@@ -28,7 +30,7 @@ strip() { sed $'s/\x1b\\[[0-9;]*m//g'; }
 failed=0
 count=0
 for fixture in tests/render/*.json; do
-    case "$fixture" in *.settings.json|*.session.json|*.cache.json) continue ;; esac
+    case "$fixture" in *.settings.json|*.session.json|*.cache.json|*.usage.json|*.usage-old.json) continue ;; esac
     name=$(basename "$fixture" .json)
     dir="tests/render/$name"
     count=$((count + 1))
@@ -41,6 +43,9 @@ for fixture in tests/render/*.json; do
         mkdir -p "$home/.claude/sessions"
         cp "$dir.session.json" "$home/.claude/sessions/"
     fi
+    usage_cache="$cache/statusline-usage-cache-default.json"
+    [ -f "$dir.usage.json" ] && cp "$dir.usage.json" "$usage_cache"
+    [ -f "$dir.usage-old.json" ] && cp "$dir.usage-old.json" "$usage_cache" && touch -t 202001010000 "$usage_cache"
     [ -f "$dir.cache.json" ] && cp "$dir.cache.json" "$cache/statusline-agy-quota-$(id -u).json"
 
     vars=(HOME="$home" STATUSLINE_CACHE_DIR="$cache" STATUSLINE_NOW=1797000000 TZ=UTC

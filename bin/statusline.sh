@@ -264,6 +264,10 @@ elif $is_agy; then
         start_epoch=$(stat -c %W "$conversation_db" 2>/dev/null || stat -f %B "$conversation_db" 2>/dev/null)
         [ "$start_epoch" -gt 0 ] 2>/dev/null || start_epoch=""
     fi
+else
+    # Claude Code sends how long the session has been running instead of a start time
+    duration_s=$(echo "$input" | jq -r '.cost.total_duration_ms // empty | . / 1000 | floor')
+    [ -n "$duration_s" ] && start_epoch=$(( now_ts - duration_s ))
 fi
 if [ -n "$start_epoch" ]; then
     if [ -n "$start_epoch" ]; then
@@ -335,7 +339,7 @@ case "$effort" in
     *)      line1+="${c_muted}◑ ${effort}${reset}" ;;
 esac
 
-# ── Rate limits from stdin (primary) ───────────────────
+# ── Rate limits from stdin (used when there is no fresh API data, see below) ──
 has_stdin_rates=false
 five_hour_pct=""
 five_hour_reset_epoch=""
@@ -388,12 +392,15 @@ if $is_agy; then
     fi
 fi
 
-# ── Fallback: API call (cached) ────────────────────────
+# ── API call (cached, shared by all sessions) ──────────
+# The rate limits on stdin are those of the session's last response, so an idle session gets old
+# numbers however often the script runs. Fresh API data wins over them.
 account_id=$(jq -r '.oauthAccount.accountUuid // "default"' "$HOME/.claude.json" 2>/dev/null)
 [ -z "$account_id" ] && account_id="default"
 cache_file="$cache_dir/statusline-usage-cache-${account_id}.json"
 attempt_file="$cache_dir/statusline-usage-attempt-${account_id}"
 cache_max_age=60
+cache_fresh_age=180
 mkdir -p "$cache_dir"
 
 usage_data=""
@@ -456,7 +463,13 @@ if ! $is_agy; then
         fi
     fi
 
-    if ! $has_stdin_rates && [ -n "$usage_data" ] && echo "$usage_data" | jq -e . >/dev/null 2>&1; then
+    usage_is_fresh=false
+    if [ -f "$cache_file" ]; then
+        cache_mtime=$(stat -c %Y "$cache_file" 2>/dev/null || stat -f %m "$cache_file" 2>/dev/null)
+        [ $(( $(date +%s) - ${cache_mtime:-0} )) -lt "$cache_fresh_age" ] && usage_is_fresh=true
+    fi
+
+    if { $usage_is_fresh || ! $has_stdin_rates; } && [ -n "$usage_data" ] && echo "$usage_data" | jq -e . >/dev/null 2>&1; then
         five_hour_pct=$(echo "$usage_data" | jq -r '.five_hour.utilization // 0' | awk '{printf "%.0f", $1}')
         five_hour_reset_iso=$(echo "$usage_data" | jq -r '.five_hour.resets_at // empty')
         five_hour_reset_epoch=$(iso_to_epoch "$five_hour_reset_iso")
