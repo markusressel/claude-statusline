@@ -6,6 +6,7 @@
 # and "cwd" (written @CWD@ in the fixtures) in a clean git repository on branch main.
 # Optional files next to a fixture:
 #   <name>.settings.json  copied to $HOME/.claude/settings.json
+#   <name>.session.json   copied to $HOME/.claude/sessions/ (the session registry)
 #   <name>.cache.json     the agy quota cache from an earlier run
 #   <name>.env            KEY=VALUE lines added to the environment
 # STATUSLINE_BASH picks the bash that runs the script (default: bash on the PATH).
@@ -27,7 +28,7 @@ strip() { sed $'s/\x1b\\[[0-9;]*m//g'; }
 failed=0
 count=0
 for fixture in tests/render/*.json; do
-    case "$fixture" in *.settings.json|*.cache.json) continue ;; esac
+    case "$fixture" in *.settings.json|*.session.json|*.cache.json) continue ;; esac
     name=$(basename "$fixture" .json)
     dir="tests/render/$name"
     count=$((count + 1))
@@ -36,6 +37,10 @@ for fixture in tests/render/*.json; do
     cache="$work/cache-$name"
     mkdir -p "$home/.claude" "$cache"
     [ -f "$dir.settings.json" ] && cp "$dir.settings.json" "$home/.claude/settings.json"
+    if [ -f "$dir.session.json" ]; then
+        mkdir -p "$home/.claude/sessions"
+        cp "$dir.session.json" "$home/.claude/sessions/"
+    fi
     [ -f "$dir.cache.json" ] && cp "$dir.cache.json" "$cache/statusline-agy-quota-$(id -u).json"
 
     vars=(HOME="$home" STATUSLINE_CACHE_DIR="$cache" STATUSLINE_NOW=1797000000 TZ=UTC

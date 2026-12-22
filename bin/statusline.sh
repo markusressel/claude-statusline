@@ -286,25 +286,36 @@ if [[ "$parent_cmd" == *"--dangerously-skip-permissions"* ]]; then
 fi
 
 # Peer name (what SendMessage addresses), from the session registry ~/.claude/sessions/<pid>.json.
-# It is usually "<dirname>-<suffix>": then the directory slot shows it whole, the suffix in magenta.
+# It starts as "<dirname>-<suffix>": then the directory slot shows it whole, the suffix in magenta.
+# Claude Code replaces it with a generated title later, so the PID is shown too: it stays the same
+# while the session runs, and it leads to the session's socket address in the registry.
 peer_name=""
+peer_pid=""
 peer_line=""
 session_id=$(echo "$input" | jq -r '.session_id // empty')
 if [ -n "$session_id" ] && ! $is_agy; then
     set +f
     session_files=("$HOME"/.claude/sessions/*.json)
     set -f
-    peer_name=$(jq -r --arg id "$session_id" 'select(.sessionId == $id) | .name // empty' \
-        "${session_files[@]}" 2>/dev/null | head -1)
+    # A crashed session can leave its file behind: the most recently updated one wins
+    peer=$(jq -r --arg id "$session_id" \
+        'select(.sessionId == $id) | "\(.updatedAt // 0)\t\(.pid // "")\t\(.name // "")"' \
+        "${session_files[@]}" 2>/dev/null | sort -rn | head -1)
+    peer=${peer#*$'\t'}
+    peer_pid=${peer%%$'\t'*}
+    peer_name=${peer#*$'\t'}
 fi
+peer_id=""
+[ -n "$peer_pid" ] && peer_id=" ${c_muted}#${peer_pid}${reset}"
 dir_label="${c_folder}${dirname}${reset}"
 if [ -n "$peer_name" ]; then
     if [[ "$peer_name" == "$dirname"-* ]]; then
         dir_label="${c_folder}${dirname}${c_peer}${peer_name#"$dirname"}${reset}"
     else
-        peer_line="${c_peer}@${peer_name}${reset}"
+        peer_line="${c_peer}@${peer_name}${reset}${peer_id}"
     fi
 fi
+[ -z "$peer_line" ] && dir_label+="$peer_id"
 
 line1="${c_model}${model_name}${reset}"
 line1+="${sep}"
