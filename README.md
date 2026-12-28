@@ -66,6 +66,15 @@ For agy, the installer works like for Claude Code, with other paths: it copies t
 
 agy has no `refreshInterval`, and no other way to re-run the status line on a timer. It runs it on its own events only, like typing or agent output. While agy is idle, the time left and the pace markers don't change; the reset times themselves stay right.
 
+## List the running sessions
+
+`bin/claude-sessions.sh` lists the Claude Code sessions running on this machine: PID, status, name, directory, branch, model, effort, context size and age. The model, effort and context size are those of the session's last response. Pass SSH host names to list the sessions of other machines instead. They need `jq`, but not this repository:
+
+```bash
+bash bin/claude-sessions.sh          # this machine
+bash bin/claude-sessions.sh laptop   # over SSH
+```
+
 ## Requirements
 
 - [jq](https://jqlang.github.io/jq/) — for parsing JSON
